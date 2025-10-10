@@ -1,52 +1,66 @@
-// src/Login.js
 import React, { useState } from "react";
 import { auth } from "./firebase";
 import { signInWithEmailAndPassword } from "firebase/auth";
+import "./login-cube.css";
 
-const Login = ({ onLogin }) => {
+export default function Login({ onLogin = () => {} }) {
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [pw, setPw] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
 
-  const handleLogin = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    setErr(""); setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-      onLogin(); // zavolá se, když je uživatel přihlášen
-    } catch (err) {
-      setError(err.message);
-    }
+      await signInWithEmailAndPassword(auth, email.trim(), pw);
+      onLogin();
+    } catch {
+      setErr("Přihlášení selhalo. Zkontroluj e-mail/heslo.");
+    } finally { setLoading(false); }
   };
 
   return (
-    <div style={{ maxWidth: 300, margin: "50px auto" }}>
-      <h2>Přihlášení</h2>
-      <form onSubmit={handleLogin}>
-        <div>
+    <div className="cube-wrap">
+      <form className="form block-form" autoComplete="off" onSubmit={submit}>
+        <h1 className="title">Sign In</h1>
+        {err && <div className="alert">{err}</div>}
+
+        <div className="control block-cube block-input">
           <input
+            name="username"
             type="email"
             placeholder="Email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e)=>setEmail(e.target.value)}
             required
-            style={{ width: "100%", marginBottom: 10 }}
           />
+          <div className="bg-top"><div className="bg-inner" /></div>
+          <div className="bg-right"><div className="bg-inner" /></div>
+          <div className="bg"><div className="bg-inner" /></div>
         </div>
-        <div>
+
+        <div className="control block-cube block-input">
           <input
+            name="password"
             type="password"
-            placeholder="Heslo"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Password"
+            value={pw}
+            onChange={(e)=>setPw(e.target.value)}
             required
-            style={{ width: "100%", marginBottom: 10 }}
           />
+          <div className="bg-top"><div className="bg-inner" /></div>
+          <div className="bg-right"><div className="bg-inner" /></div>
+          <div className="bg"><div className="bg-inner" /></div>
         </div>
-        {error && <p style={{ color: "red" }}>{error}</p>}
-        <button type="submit" style={{ width: "100%" }}>Přihlásit se</button>
+
+        <button className="btn block-cube block-cube-hover" type="submit" disabled={loading}>
+          <div className="bg-top"><div className="bg-inner" /></div>
+          <div className="bg-right"><div className="bg-inner" /></div>
+          <div className="bg"><div className="bg-inner" /></div>
+          <span className="text">{loading ? "Signing in…" : "Log In"}</span>
+        </button>
       </form>
     </div>
   );
-};
-
-export default Login;
+}

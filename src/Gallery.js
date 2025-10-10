@@ -1,87 +1,59 @@
 import React, { useEffect, useState } from "react";
-import { collection, query, orderBy, getDocs } from "firebase/firestore";
-import { db, storage } from "./firebase";
-import { getDownloadURL, ref } from "firebase/storage";
+import { ref, listAll, getDownloadURL } from "firebase/storage";
+import { storage } from "./firebase";
 
-const Gallery = () => {
+export default function Gallery() {
   const [photos, setPhotos] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [errorMessages, setErrorMessages] = useState([]);
+  const [lastUpdated, setLastUpdated] = useState(null);
+
+  const fetchAllFiles = async (path = "door_photos/") => {
+    const root = ref(storage, path);
+    const out = [];
+    const walk = async (folderRef) => {
+      const res = await listAll(folderRef);
+      res.items.forEach((i) => out.push(i));
+      for (const p of res.prefixes) await walk(p);
+    };
+    await walk(root);
+    return out;
+  };
+
+  const load = async () => {
+    try {
+      const items = await fetchAllFiles();
+      const urls = await Promise.all(items.map((i) => getDownloadURL(i)));
+      setPhotos(urls.reverse());
+      setLastUpdated(new Date().toLocaleTimeString());
+    } catch (e) {
+      console.error("Načítání selhalo:", e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchPhotos = async () => {
-      setLoading(true);
-      const q = query(collection(db, "door_photos"), orderBy("createdAt", "desc"));
-      const snapshot = await getDocs(q);
-      const errors = [];
-
-      const urls = await Promise.all(
-        snapshot.docs.map(async (doc) => {
-          const data = doc.data();
-          try {
-            const filePath = data.filePath.startsWith("door_photos")
-              ? data.filePath
-              : `door_photos${data.filePath}`;
-            const url = await getDownloadURL(ref(storage, filePath));
-            return {
-              id: doc.id,
-              url,
-              deviceId: data.deviceId,
-              createdAt: data.createdAt?.toDate(),
-            };
-          } catch (error) {
-            console.error("Chyba při načítání:", data.filePath, error.code);
-            errors.push(`${data.filePath}: ${error.code}`);
-            return null;
-          }
-        })
-      );
-
-      setPhotos(urls.filter(Boolean));
-      setErrorMessages(errors);
-      setLoading(false);
-    };
-
-    fetchPhotos();
+    load();
+    const id = setInterval(load, 30000);
+    return () => clearInterval(id);
   }, []);
 
+  if (loading) return <div className="center-note">🔄 Načítám fotky…</div>;
+  if (!photos.length) return <div className="center-note">Žádné fotky zatím nejsou k dispozici.</div>;
+
   return (
-    <div style={{ padding: 20 }}>
-      <h1>Door Security Gallery</h1>
+    <div className="gallery">
+      <div className="gallery-top">
+        {lastUpdated && <span className="updated">⏱️ Aktualizováno: {lastUpdated}</span>}
+      </div>
 
-      {loading && <p>Načítám fotky...</p>}
-
-      {errorMessages.length > 0 && (
-        <div style={{ background: "#ffe0e0", padding: 10, borderRadius: 8 }}>
-          <h3> Některé fotky se nepodařilo načíst:</h3>
-          <ul>
-            {errorMessages.map((err, i) => (
-              <li key={i}>{err}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div style={{ display: "flex", flexWrap: "wrap" }}>
-        {photos.map((photo) => (
-          <div key={photo.id} style={{ margin: 10, textAlign: "center" }}>
-            <img
-              src={photo.url}
-              alt={photo.deviceId}
-              width={200}
-              style={{ borderRadius: 10 }}
-            />
-            <p>{photo.deviceId}</p>
-            <p>{photo.createdAt?.toLocaleString()}</p>
+      <div className="gallery-grid">
+        {photos.map((url, i) => (
+          <div key={i} className="gallery-card">
+            <img className="gallery-img" src={url} alt={`photo-${i}`} loading="lazy" />
           </div>
         ))}
       </div>
-
-      {!loading && photos.length === 0 && errorMessages.length === 0 && (
-        <p>Žádné fotky zatím nejsou k dispozici.</p>
-      )}
     </div>
   );
-};
-
-export default Gallery;
+}

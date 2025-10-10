@@ -1,96 +1,73 @@
 import React, { useEffect, useState } from "react";
-import { ref, listAll, getDownloadURL } from "firebase/storage";
-import { storage } from "./firebase";
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { auth } from "./firebase";
+import Login from "./Login";
+import Gallery from "./Gallery";
+import Lock from "./Lock";
+import AuditLog from "./AuditLog";
+import "./App.css";
+import "./responsive.css";
 
-export default function Gallery() {
-  const [photos, setPhotos] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState(null);
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [tab, setTab] = useState(() => localStorage.getItem("tab") || "gallery"); // gallery | lock | audit
 
-  // 🔹 Funkce pro načtení fotek ze Storage
-  const fetchPhotos = async () => {
-    try {
-      const folderRef = ref(storage, "door_photos/");
-      const result = await listAll(folderRef);
-      const urls = await Promise.all(result.items.map((item) => getDownloadURL(item)));
-
-      setPhotos(urls);
-      setLastUpdated(new Date().toLocaleTimeString());
-    } catch (error) {
-      console.error("Chyba při načítání fotek:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // 🔹 Načtení při prvním spuštění
   useEffect(() => {
-    fetchPhotos();
-
-    // 🔹 Automatické aktualizace každých 30 sekund
-    const interval = setInterval(fetchPhotos, 30000);
-    return () => clearInterval(interval);
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUser(u || null);
+      setChecking(false);
+    });
+    return () => unsub();
   }, []);
 
-  // 🔹 Indikátor načítání
-  if (loading) {
+  useEffect(() => {
+    localStorage.setItem("tab", tab);
+  }, [tab]);
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    setUser(null);
+  };
+
+  if (checking) {
     return (
-      <div style={{ textAlign: "center", marginTop: "30vh", fontSize: 18 }}>
-        🔄 Načítám fotky ze Storage...
+      <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
+        🔄 Kontroluji přihlášení…
       </div>
     );
   }
 
-  // 🔹 Pokud nejsou žádné fotky
-  if (photos.length === 0) {
-    return (
-      <div style={{ textAlign: "center", marginTop: "30vh", fontSize: 18 }}>
-        ⚠️ Žádné fotky zatím nejsou ve složce <b>door_photos/</b>.
-      </div>
-    );
+  if (!user) {
+    return <Login onLogin={() => setUser(auth.currentUser)} />;
   }
 
-  // 🔹 Zobrazení galerie
   return (
-    <div style={{ padding: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h3>📸 Galerie fotek ze Storage</h3>
-        {lastUpdated && (
-          <span style={{ fontSize: 14, color: "#555" }}>
-            ⏱️ Naposledy aktualizováno: {lastUpdated}
-          </span>
-        )}
-      </div>
+    <div className="app">
+      <header className="app-header">
+        <h2 className="app-title">📸 Door Security</h2>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-          gap: 20,
-          marginTop: 20,
-        }}
-      >
-        {photos.map((url, index) => (
-          <div
-            key={index}
-            style={{
-              borderRadius: 10,
-              boxShadow: "0 2px 10px rgba(0,0,0,0.15)",
-              overflow: "hidden",
-            }}
-          >
-            <img
-              src={url}
-              alt={`door-${index}`}
-              style={{
-                width: "100%",
-                height: "200px",
-                objectFit: "cover",
-              }}
-            />
-          </div>
-        ))}
-      </div>
+        <select
+          value={tab}
+          onChange={(e) => setTab(e.target.value)}
+          className="app-select"
+        >
+          <option value="gallery">Galerie</option>
+          <option value="lock">Lock</option>
+          <option value="audit">Audit log</option>
+        </select>
+
+        <div className="app-user">
+          <span className="app-user-email">
+            Přihlášen: <b>{user.email}</b>
+          </span>
+          <button onClick={handleLogout} className="btn-logout">Odhlásit se</button>
+        </div>
+      </header>
+
+      {tab === "gallery" && <Gallery />}
+      {tab === "lock" && <Lock />}
+      {tab === "audit" && <AuditLog />}
     </div>
   );
 }
